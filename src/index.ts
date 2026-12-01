@@ -1,6 +1,6 @@
 import type { Context, ErrorHandler, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { KitHttpError, KitGeneralError } from "http-error-kit";
+import { isKitHttpError, isKitGeneralError } from "http-error-kit";
 import {
   INTERNAL_SERVER_ERROR,
   getStatusDescription,
@@ -74,7 +74,7 @@ export const KitHonoErrorHandler = (
         }
       }
 
-      if (error instanceof KitHttpError || error instanceof KitGeneralError) {
+      if (isKitHttpError(error) || isKitGeneralError(error)) {
         // eslint-disable-next-line
         const statusCode = (error.getInputs()?.statusCode ??
           INTERNAL_SERVER_ERROR) as number;
