@@ -1,4 +1,4 @@
- {
+{
     "name": "@wthek/hono-middleware",
     "version": "1.1.1",
     "description": "Production-safe Hono error-handling middleware for http-error-kit. Maps KitHttpError instances to structured JSON responses with correct HTTP status codes and optional logging.",
@@ -62,7 +62,7 @@
     "homepage": "https://github.com/Skillnter/wthek-hono-middleware#readme",
     "dependencies": {
         "http-error-kit": "^1.6.0",
-        "http-response-status-code": "^1.10.0"
+        "http-response-status-code": "^1.11.0"
     },
     "peerDependencies": {
         "hono": "^4.0.0"
@@ -81,7 +81,9 @@
         "typescript": "^5.7.3"
     },
     "publishConfig": {
-        "@skillnter:registry": "https://npm.pkg.github.com/"
+        "@skillnter:registry": "https://npm.pkg.github.com/",
+        "access": "public",
+        "provenance": true
     },
     "files": [
         "dist/index.js",
