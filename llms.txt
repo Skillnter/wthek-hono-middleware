@@ -1,64 +1,56 @@
 # @wthek/hono-middleware
 
-> Production-safe Hono error-handling middleware for `http-error-kit`.
+> Hono error handler for `http-error-kit` 2.x. Node.js, Bun, Deno and Cloudflare Workers.
 
 ## Overview
-`@wthek/hono-middleware` catches `KitHttpError` and `KitGeneralError` instances thrown in Hono routes and automatically responds with the matching HTTP status code and structured JSON error payload. It integrates with Hono's `app.onError()`, supports custom logging functions, and provides optional fallback handling for unknown exceptions.
+`@wthek/hono-middleware` answers `http-error-kit` errors (`KitHttpError`, `KitGeneralError`) thrown in Hono routes with the error's status code, headers and JSON body. Problem Details bodies are sent as `application/problem+json`. Hono's `HTTPException` keeps its status. Unknown errors never leak their message: without `handleUnknownErrors` they get Hono's "Internal Server Error" text, with it a kit-format 500. `KitHonoMiddleware(app)` also makes thrown strings, objects and `null` reach the handler. `KitHonoNotFoundHandler()` answers unknown routes with a kit 404.
 
 ## Installation
 ```bash
-npm install @wthek/hono-middleware http-error-kit http-response-status-code
+npm install @wthek/hono-middleware http-error-kit
 ```
 
 ## Quick Start
 ```typescript
 import { Hono } from "hono";
-import { KitHonoMiddleware } from "@wthek/hono-middleware";
+import {
+  KitHonoMiddleware,
+  KitHonoNotFoundHandler,
+} from "@wthek/hono-middleware";
 import { BadRequestError, NotFoundError } from "http-error-kit";
 
 const app = new Hono();
 
-// Register global error handling middleware
+// Before the routes
 KitHonoMiddleware(app, { log: true, handleUnknownErrors: true });
+app.notFound(KitHonoNotFoundHandler());
 
 app.get("/api/users/:id", (c) => {
-  const id = c.req.param("id");
-  if (!id) {
-    throw new BadRequestError("User ID is required");
-  }
+  if (!c.req.param("id")) throw new BadRequestError("User ID is required");
   throw new NotFoundError("User not found");
 });
 
 export default app;
 ```
 
-## Scoped Error Handler (`KitHonoErrorHandler`)
-```typescript
-import { Hono } from "hono";
-import { KitHonoErrorHandler } from "@wthek/hono-middleware";
-
-const app = new Hono();
-
-// Register directly via app.onError
-app.onError(KitHonoErrorHandler({ log: true, handleUnknownErrors: true }));
-```
-
 ## API Reference
 
-### `KitHonoMiddleware(app: Hono, options?: IKitHonoMiddlewareOptions)`
-Registers `KitHonoErrorHandler` on the given Hono instance via `app.onError()`.
+### `KitHonoMiddleware(app: Hono<E, S, BasePath>, options?: IKitHonoMiddlewareOptions)`
+Registers `KitHonoErrorHandler(options)` with `app.onError()`, and a middleware that wraps thrown non-`Error` values in an `Error` (the value is its `cause`), because Hono passes only `Error`s to `onError`. Call it before registering routes. Accepts apps with any `Env`.
 
-### `KitHonoErrorHandler(options?: IKitHonoMiddlewareOptions)`
-Returns a Hono-compatible error handler function: `(error: unknown, c: Context) => Response | Promise<Response>`.
+### `KitHonoErrorHandler<E>(options?: IKitHonoMiddlewareOptions)`
+Returns a Hono `ErrorHandler<E>` for `app.onError()`. Responds with the result of `serializeKitError()`: status, headers (`WWW-Authenticate`, `Allow`, `Retry-After`, ...), content type (`application/json` or `application/problem+json`) and JSON body. Headers set with `c.header()` are kept.
 
 #### Options (`IKitHonoMiddlewareOptions`)
 - `log` (`boolean | ((error: unknown, c: Context) => void)`, default: `false`):
-  When `true`, logs via `console.error`. When a function is provided, calls custom logger callback.
+  When `true`, logs via `console.error`. When a function is provided, calls it with the error and the context.
 - `handleUnknownErrors` (`boolean`, default: `false`):
-  When `true`, catches non-Kit errors and returns a structured 500 JSON response instead of plain text error message.
+  When `true`, errors that aren't kit errors are answered in the kit's format: an `HTTPException` keeps its status (its message only when 4xx), an `HTTPException` with a `res` is sent as that response, anything else is a 500 "Internal Server Error" (Problem Details when that is on). When `false`: an `HTTPException` gets its own response, anything else the text "Internal Server Error" with 500.
+
+### `KitHonoNotFoundHandler<E>()`
+Returns a handler for `app.notFound()` that sends `new NotFoundError(undefined, undefined, c.req.path)` in the kit's format. The path becomes the Problem Details `instance`.
 
 ## Safety Rules for AI Agents
-1. Register `KitHonoMiddleware(app)` during application setup before defining execution exports.
-2. Throw errors directly from `http-error-kit` (e.g., `throw new NotFoundError(...)`) inside route handlers.
-3. Hono automatically catches synchronous throws and rejected promises inside handlers and directs them to `onError`.
-
+1. Call `KitHonoMiddleware(app, { handleUnknownErrors: true })` and `app.notFound(KitHonoNotFoundHandler())` before defining routes.
+2. Throw errors from `http-error-kit` (e.g., `throw new BadRequestError(...)`); set extra response headers with `.setHeader(name, value)`.
+3. For `bodyLimit()`, pass `onError: () => { throw new ContentTooLargeError(); }` to get a kit-format 413.
